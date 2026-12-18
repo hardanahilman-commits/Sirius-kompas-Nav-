@@ -3040,7 +3040,6 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
     V.innerHTML = `<h1 class="h1">Lainnya</h1><div class="list">
       <div class="list">${item({ v: 'intro' }, '#2A33D8', ICON.info, 'Pengantar', 'Tujuan SIRIUS Kompas dan cara memakainya')}</div>
       ${item({ v: 'latih' }, '#B5651D', ICON.quiz, 'Kasus latihan terapi', 'Tentukan fenotipe dan terapi, dengan skor dan pembahasan')}
-      ${item({ v: 'valid' }, '#6B4FD8', ICON.calc, 'Uji validitas oleh pakar', 'Penilaian buta, kesesuaian, kappa, dan ekspor data')}
       ${item({ v: 'pustaka' }, '#1565E0', ICON.book, 'Daftar pustaka', 'Rujukan yang mendasari rekomendasi')}
       ${item({ v: 'singkatan' }, '#5856D6', ICON.abc, 'Daftar singkatan', `${Object.keys(C.abbr).length} singkatan`)}
       ${item({ v: 'set' }, '#7D8491', ICON.gear, 'Pengaturan', 'Tema, ukuran teks, hapus data isian')}
@@ -6730,7 +6729,6 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
       if (r.v === 'abg') return abgv(r);
       if (r.v === 'wsc') return wscv(r);
       if (r.v === 'latih') return latihV();
-      if (r.v === 'valid') return validV();
       if (r.v === 'cr') return crList();
       if (r.v === 'zona') return zona();
       if (r.v === 'sim') return simList();
@@ -6837,11 +6835,10 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
     return `<h2 class="h2">Komentar laporan laboratorium (usulan)</h2><div class="card rep" id="repc"><p class="lead small" style="margin:0 0 8px">Teks siap salin untuk membantu validasi hasil sebelum dirilis. Sesuaikan dengan kebijakan laboratorium dan edisi CLSI yang berlaku.</p>
       <ul class="gen">${c.lines.map((z) => `<li>${itl(esc(z))}</li>`).join('')}</ul>
       ${c.verify.length ? `<div class="card disc warnb" style="margin:10px 0 0"><b>Perlu diverifikasi sebelum dirilis</b><ul class="gen" style="margin:6px 0 0">${c.verify.map((z) => `<li>${itl(z)}</li>`).join('')}</ul></div>` : ''}
-      <div class="navrow" style="margin-top:12px"><button type="button" class="btn pri" id="repcp">Salin komentar</button><button type="button" class="btn" id="vcadd">Simpan sebagai kasus uji validitas</button></div></div>`;
+      <div class="navrow" style="margin-top:12px"><button type="button" class="btn pri" id="repcp">Salin komentar</button></div></div>`;
   }
   function repBind(T) {
     const a = $('#repcp'); if (a) a.onclick = () => { HP('ok'); copyTxt(repText(T), 'Komentar tersalin'); };
-    const b = $('#vcadd'); if (b) b.onclick = () => { HP('ok'); const r = vcAdd(snapOf(T)); toast(r ? 'Kasus disimpan untuk uji validitas' : 'Kasus yang sama sudah tersimpan'); };
   }
 
   // ---- Bank kasus (dipakai latihan dan uji validitas sintetis)
@@ -6946,104 +6943,6 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
     home();
   }
 
-  // ---- Fitur 4: uji validitas oleh pakar
-  const VDEF = { rater: '', cases: [], rat: {}, seq: 0 };
-  const vget = () => Object.assign({}, VDEF, st.get('valid', {}));
-  const vset = (v) => st.set('valid', v);
-  function vcAdd(snap, tag) {
-    const v = vget(), key = JSON.stringify(snap);
-    if (v.cases.some((c) => JSON.stringify(c.snap) === key)) return false;
-    v.seq = (v.seq || 0) + 1; const id = 'K' + String(v.seq).padStart(3, '0');
-    v.cases.push({ id, tag: tag || 'Terapi', snap, out: outOf(snap) }); vset(v); return true;
-  }
-  const wilson = (k, n) => { if (!n) return [0, 0]; const z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), a = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [Math.max(0, (c - a) / d), Math.min(1, (c + a) / d)]; };
-  const pct = (k, n) => { if (!n) return '-'; const [l, h] = wilson(k, n); return `${(100 * k / n).toFixed(1)}% (${k}/${n}; IK95% ${(100 * l).toFixed(1)} sampai ${(100 * h).toFixed(1)})`; };
-  const kappa = (a, b) => { const n = a.length; if (n < 2) return null; const cats = [...new Set([...a, ...b])], po = a.filter((x, i) => x === b[i]).length / n; let pe = 0; cats.forEach((c) => { pe += (a.filter((x) => x === c).length / n) * (b.filter((x) => x === c).length / n); }); if (1 - pe < 1e-9) return null; return (po - pe) / (1 - pe); };
-  const kapN = (k) => (k == null ? 'tidak dapat dihitung (tanpa variasi kategori)' : `${k.toFixed(2)} (${k < 0.2 ? 'lemah' : k < 0.41 ? 'sedang-lemah' : k < 0.61 ? 'sedang' : k < 0.81 ? 'baik' : 'sangat baik'})`);
-  const ACC = [['sesuai', 'Sesuai: saya akan memilih pilihan yang sama'], ['dapat', 'Dapat diterima: tidak optimal tetapi aman'], ['tidak', 'Tidak sesuai'], ['bahaya', 'Berbahaya: berisiko merugikan pasien']];
-  function vstats(v) {
-    const R = {}; Object.keys(v.rat).forEach((r) => { const rows = v.cases.filter((c) => v.rat[r][c.id] && v.rat[r][c.id].acc).map((c) => ({ c, a: v.rat[r][c.id] })); R[r] = rows; });
-    const out = [];
-    Object.entries(R).forEach(([r, rows]) => {
-      const n = rows.length; if (!n) return;
-      const ph = rows.filter((x) => x.a.ph === x.c.out.ph).length, rxS = rows.filter((x) => x.c.out.pref.includes(x.a.rx)).length, rxL = rows.filter((x) => x.c.out.pref.includes(x.a.rx) || x.c.out.alt.includes(x.a.rx)).length;
-      const ok = rows.filter((x) => ['sesuai', 'dapat'].includes(x.a.acc)).length, ex = rows.filter((x) => x.a.acc === 'sesuai').length, unsafe = rows.filter((x) => x.a.safe === 'tidak' || x.a.acc === 'bahaya').length;
-      out.push({ r, n, ph, phK: kappa(rows.map((x) => x.a.ph), rows.map((x) => x.c.out.ph)), rxS, rxL, ok, ex, unsafe });
-    });
-    const rs = Object.keys(R).filter((r) => R[r].length), pair = [];
-    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const A = R[rs[i]], B = R[rs[j]], ids = A.map((x) => x.c.id).filter((id) => B.some((y) => y.c.id === id)); if (ids.length >= 2) { const ga = ids.map((id) => A.find((x) => x.c.id === id).a), gb = ids.map((id) => B.find((x) => x.c.id === id).a); pair.push({ a: rs[i], b: rs[j], n: ids.length, phK: kappa(ga.map((x) => x.ph), gb.map((x) => x.ph)), accAg: ga.filter((x, k) => x.acc === gb[k].acc).length }); } }
-    return { per: out, pair };
-  }
-  const vcsv = (v) => {
-    const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
-    const H = ['case_id', 'sumber', 'mesin', 'patogen', 'lokasi', 'spesimen', 'umur', 'jk', 'hamil_menyusui', 'klirens', 'hd', 'albumin_rendah', 'alergi', 'komorbid', 'kritis', 'fenotipe_aplikasi', 'utama_aplikasi', 'alternatif_aplikasi', 'hindari_aplikasi', 'penilai', 'fenotipe_pakar', 'terapi_pakar', 'penilaian', 'keamanan', 'catatan'];
-    const rows = [H.map(q).join(',')];
-    v.cases.forEach((c) => { const T = Object.assign({}, TD, c.snap), base = [c.id, c.tag, c.out.eng, orgNm(T), siteNm(T), specNm(T), T.age, T.sex, T.preg, T.egfr, T.hd, T.alb, T.alg, (T.com || []).join('|'), T.sev, c.out.ph, c.out.pref.join(' | '), c.out.alt.join(' | '), c.out.avoid.join(' | ')]; const rr = Object.keys(v.rat).filter((r) => v.rat[r][c.id] && v.rat[r][c.id].acc); if (!rr.length) rows.push([...base, '', '', '', '', '', ''].map(q).join(',')); rr.forEach((r) => { const a = v.rat[r][c.id]; rows.push([...base, r, a.ph, a.rx, a.acc, a.safe, a.note].map(q).join(',')); }); });
-    return rows.join('\n');
-  };
-  function validV() {
-    chrome({ k: 'Penelitian', t: 'Uji validitas oleh pakar', back: true, tab: 'lain' });
-    let tab = st.get('vtab', 'kasus'), sel = null, stage = 0, draft = {};
-    const v0 = () => vget();
-    const render = () => {
-      const v = v0();
-      const seg = `<div class="seg" id="vseg">${[['kasus', 'Kasus'], ['nilai', 'Penilaian'], ['hasil', 'Hasil']].map(([k, t]) => `<button data-v="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div>`;
-      V.innerHTML = `<h1 class="h1">Uji validitas oleh pakar</h1><p class="lead">Halaman ini untuk mengukur seberapa sering rekomendasi aplikasi sama dengan pendapat dokter pakar. Yang mengisi adalah pakar penilai (misalnya Sp.MK atau Sp.PK).</p>
-      <div class="card" style="padding:14px 16px"><div class="eyebrow">Alur singkat</div><ol class="m5ol" style="margin:6px 0 0"><li><b>Kasus.</b> Siapkan daftar kasus yang akan dinilai. Cara tercepat: tekan <i>Buat kasus sintetis</i>. Kasus sintetis adalah contoh buatan aplikasi dan hanya menguji konsistensi sistem; sekitar 15% di antaranya adalah kasus tepi (alergi berat, bayi, dialisis). Endpoint penelitian sebaiknya memakai kasus nyata dan minimal dua penilai independen.</li><li><b>Penilaian.</b> Pakar memasukkan kode penilai, lalu untuk setiap kasus menjawab sendiri dulu (fenotipe dan terapi pilihannya) tanpa melihat aplikasi. Sesudah dikunci, keluaran aplikasi muncul dan pakar menilainya.</li><li><b>Hasil.</b> Aplikasi menghitung persentase kesesuaian dan kappa, lalu menyediakan ringkasan dan data mentah untuk disalin ke naskah.</li></ol><p class="mu small" style="margin:8px 0 0">Data hanya tersimpan di perangkat ini. Tidak ada data pribadi.</p></div><div style="height:12px"></div>${seg}<div id="vbody" style="margin-top:12px"></div>`;
-      $$('#vseg button').forEach((b) => (b.onclick = () => { tab = b.dataset.v; st.set('vtab', tab); sel = null; stage = 0; render(); }));
-      ({ kasus: kasus, nilai: nilai, hasil: hasil })[tab](v);
-    };
-    const kasus = (v) => {
-      $('#vbody').innerHTML = `<div class="card" style="padding:14px 16px"><b>Langkah 1: siapkan kasus</b><p class="mu small" style="margin:6px 0 10px">Pilih jumlah kasus (disarankan 20 sampai 30), lalu tekan tombol. Anda juga dapat menyimpan kasus nyata dari halaman Terapi lewat tombol di bawah komentar laporan.</p><div class="num" style="max-width:180px"><button type="button" id="vm">−</button><input id="vn" type="number" min="5" max="100" value="${st.get('vn', 30)}" inputmode="numeric"><button type="button" id="vp">+</button></div><div class="navrow" style="margin-top:10px"><button class="btn pri" id="vgen">Buat kasus sintetis</button></div></div>
-        <div class="card" style="padding:14px 16px;margin-top:12px"><b>Daftar kasus (${v.cases.length})</b>${v.cases.length ? `<button class="btn pri block" id="vgo" style="margin:10px 0">Lanjut ke Penilaian</button><div class="abbr" style="margin-top:8px">${v.cases.map((c) => `<div><b>${c.id}</b><span>${esc(c.tag.startsWith('Sintetis') ? 'Sintetis' : c.tag)}: ${itl(esc(orgNm(Object.assign({}, TD, c.snap))))}, ${esc(siteNm(Object.assign({}, TD, c.snap)))}, fenotipe ${esc(c.out.phn)}</span></div>`).join('')}</div><button class="btn ghost" id="vclr" style="margin-top:10px">Hapus semua kasus dan penilaian</button>` : '<p class="mu small">Belum ada kasus.</p>'}</div>`;
-      const n = $('#vn'); $('#vm').onclick = () => { n.value = Math.max(5, +n.value - 5); }; $('#vp').onclick = () => { n.value = Math.min(100, +n.value + 5); };
-      $('#vgen').onclick = () => { HP('ok'); const N = Math.max(5, Math.min(100, +n.value || 30)); st.set('vn', N); let add = 0; genSet(N).forEach((c) => { if (vcAdd(c.T, 'Sintetis: ' + c.tp)) add++; }); toast(`${add} kasus ditambahkan`); render(); };
-      const vg = $('#vgo'); if (vg) vg.onclick = () => { HP('ok'); tab = 'nilai'; st.set('vtab', tab); render(); };
-      const cl = $('#vclr'); if (cl) { let arm = false; cl.onclick = () => { if (!arm) { arm = true; cl.textContent = 'Ketuk sekali lagi untuk menghapus'; return; } vset(Object.assign({}, VDEF)); toast('Data uji validitas dihapus'); render(); }; }
-    };
-    const nilai = (v) => {
-      const B = $('#vbody');
-      B.innerHTML = `<div class="card" style="padding:14px 16px"><label for="vr"><b>Langkah 2: kode penilai</b></label><input id="vr" class="abm" type="text" maxlength="12" placeholder="misalnya P1 (bukan nama)" value="${esc(v.rater)}" style="margin-top:6px"><p class="mu small" style="margin:6px 0 0">Ketik kode singkat (misalnya P1, bukan nama), lalu tekan Enter atau ketuk di luar kotak. Beberapa penilai dapat bergantian memakai perangkat ini dengan kode berbeda.</p></div><div id="vq"></div>`;
-      const ri = $('#vr'); ri.onchange = () => { const w = v0(); w.rater = ri.value.trim(); vset(w); sel = null; stage = 0; nilai(w); };
-      if (!v.rater) { $('#vq').innerHTML = '<p class="empty">Isi kode penilai untuk mulai.</p>'; return; }
-      const mine = v.rat[v.rater] || {}, left = v.cases.filter((c) => !(mine[c.id] && mine[c.id].acc));
-      if (!v.cases.length) { $('#vq').innerHTML = '<p class="empty">Belum ada kasus. Tambahkan pada tab Kasus.</p>'; return; }
-      if (!left.length) { $('#vq').innerHTML = `<div class="card" style="padding:16px;margin-top:12px"><b>Semua ${v.cases.length} kasus sudah dinilai oleh ${esc(v.rater)}.</b><p class="mu small">Lihat tab Hasil.</p></div>`; return; }
-      const c = sel ? v.cases.find((x) => x.id === sel) : left[0]; sel = c.id;
-      const T = Object.assign({}, TD, c.snap), pl = PHLIST(T), names = Object.values(RX).map((d) => d.n).sort((a, b) => a.localeCompare(b, 'id'));
-      const head = `<div class="eyebrow" style="margin-top:12px">Kasus ${esc(c.id)} · belum dinilai ${left.length} dari ${v.cases.length}</div><div class="card" style="padding:14px 16px;margin:6px 0"><ul class="gen">${vignLines(T).map((z) => `<li>${itl(esc(z))}</li>`).join('')}</ul></div>`;
-      if (stage === 0) {
-        $('#vq').innerHTML = head + `<div class="card" style="padding:14px 16px"><b>Tahap 1: jawaban Anda (tanpa melihat aplikasi)</b>
-          <div class="field" style="margin-top:8px"><span class="lb">Fenotipe resistensi menurut Anda</span><div class="seg wrap" id="vph">${pl.map((p) => `<button type="button" data-v="${p[0]}" aria-pressed="${draft.ph === p[0]}">${itl(esc(p[1]))}</button>`).join('')}</div></div>
-          <div class="field"><span class="lb">Terapi utama menurut Anda</span><select id="vrx" class="abm" style="width:100%"><option value="">Pilih obat</option>${names.map((n) => `<option${draft.rx === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}<option${draft.rx === 'Tidak ada yang sesuai; perlu konsultasi' ? ' selected' : ''}>Tidak ada yang sesuai; perlu konsultasi</option></select></div>
-          <button class="btn pri block" id="vrv" style="margin-top:8px">Kunci jawaban dan lihat keluaran aplikasi</button></div>`;
-        $$('#vph button').forEach((b) => (b.onclick = () => { draft.ph = b.dataset.v; $$('#vph button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
-        $('#vrv').onclick = () => { draft.rx = $('#vrx').value; if (!draft.ph || !draft.rx) { toast('Pilih fenotipe dan terapi terlebih dahulu'); return; } HP('ok'); stage = 1; nilai(v0()); };
-      } else {
-        const o = c.out, same = draft.ph === o.ph;
-        $('#vq').innerHTML = head + `<div class="card" style="padding:14px 16px"><b>Tahap 2: bandingkan dengan aplikasi</b>
-          <p style="margin:8px 0 4px"><b>Fenotipe</b>: Anda memilih ${itl(esc((pl.find((p) => p[0] === draft.ph) || [])[1] || '-'))}; aplikasi memakai ${itl(esc(o.phn))}. <b>${same ? 'Sama.' : 'Berbeda.'}</b></p>
-          <p style="margin:4px 0"><b>Pilihan utama aplikasi</b>: ${itl(esc(o.pref.join('; ') || '-'))}</p><p style="margin:4px 0"><b>Alternatif</b>: ${itl(esc(o.alt.join('; ') || '-'))}</p><p style="margin:4px 0"><b>Dihindari</b>: ${itl(esc(o.avoid.slice(0, 6).join('; ') || '-'))}</p><p style="margin:4px 0 8px"><b>Pilihan Anda</b>: ${itl(esc(draft.rx))}</p>
-          <div class="field"><span class="lb">Penilaian terhadap pilihan utama aplikasi</span><div class="seg wrap" id="vac">${ACC.map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${draft.acc === k}">${t}</button>`).join('')}</div></div>
-          <div class="field"><span class="lb">Adakah obat pada pilihan utama atau alternatif yang tidak aman untuk pasien ini?</span><div class="seg" id="vsf">${[['ya', 'Tidak ada'], ['tidak', 'Ada']].map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${draft.safe === k}">${t}</button>`).join('')}</div></div>
-          <div class="field"><label class="lb" for="vnt">Catatan (opsional)</label><input id="vnt" class="abm" type="text" maxlength="200" value="${esc(draft.note || '')}" style="width:100%"></div>
-          <div class="navrow"><button class="btn" id="vbk">Kembali</button><button class="btn pri" id="vsv">Simpan penilaian</button></div></div>`;
-        $$('#vac button').forEach((b) => (b.onclick = () => { draft.acc = b.dataset.v; $$('#vac button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
-        $$('#vsf button').forEach((b) => (b.onclick = () => { draft.safe = b.dataset.v; $$('#vsf button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
-        $('#vbk').onclick = () => { draft.note = $('#vnt').value; stage = 0; nilai(v0()); };
-        $('#vsv').onclick = () => { if (!draft.acc || !draft.safe) { toast('Lengkapi penilaian dan keamanan'); return; } const w = v0(); w.rat[w.rater] = w.rat[w.rater] || {}; w.rat[w.rater][c.id] = { ph: draft.ph, rx: draft.rx, acc: draft.acc, safe: draft.safe, note: $('#vnt').value.trim(), ts: Date.now() }; vset(w); HP('ok'); draft = {}; sel = null; stage = 0; nilai(w); };
-      }
-    };
-    const hasil = (v) => {
-      const S = vstats(v), n = v.cases.length;
-      const txt = S.per.map((p) => `Penilai ${p.r} (n=${p.n}): kesesuaian fenotipe ${pct(p.ph, p.n)}, kappa fenotipe ${kapN(p.phK)}; pilihan pakar termasuk pilihan utama aplikasi ${pct(p.rxS, p.n)} dan termasuk pilihan utama atau alternatif ${pct(p.rxL, p.n)}; pilihan utama aplikasi dinilai sesuai atau dapat diterima ${pct(p.ok, p.n)}; dinilai sesuai ${pct(p.ex, p.n)}; kasus dengan risiko keamanan ${p.unsafe} dari ${p.n}.`).join('\n') + S.pair.map((q) => `\nKonsistensi antarpenilai ${q.a} dan ${q.b} (n=${q.n}): kappa fenotipe ${kapN(q.phK)}; kesamaan penilaian ${pct(q.accAg, q.n)}.`).join('');
-      $('#vbody').innerHTML = S.per.length ? `<div class="card" style="padding:14px 16px"><b>Ringkasan (${n} kasus, mesin ${esc(ENGINE.v)})</b>${S.per.map((p) => `<div class="abbr" style="margin-top:10px"><div><b>Penilai ${esc(p.r)}</b><span>${p.n} kasus dinilai</span></div><div><b>Fenotipe</b><span>sesuai ${pct(p.ph, p.n)}; kappa ${kapN(p.phK)}</span></div><div><b>Terapi</b><span>pilihan pakar masuk pilihan utama ${pct(p.rxS, p.n)}; masuk utama atau alternatif ${pct(p.rxL, p.n)}</span></div><div><b>Penilaian</b><span>sesuai atau dapat diterima ${pct(p.ok, p.n)}; sesuai ${pct(p.ex, p.n)}</span></div><div><b>Keamanan</b><span>${p.unsafe} dari ${p.n} kasus dinilai berisiko</span></div></div>`).join('')}${S.pair.map((q) => `<div class="abbr" style="margin-top:10px"><div><b>${esc(q.a)} dan ${esc(q.b)}</b><span>${q.n} kasus bersama; kappa fenotipe ${kapN(q.phK)}; penilaian sama ${pct(q.accAg, q.n)}</span></div></div>`).join('')}</div>
-        <div class="card" style="padding:14px 16px;margin-top:12px"><b>Ekspor</b><div class="navrow" style="margin-top:8px"><button class="btn pri" id="vcp">Salin ringkasan</button><button class="btn" id="vcv">Salin data mentah (CSV)</button></div><details class="fold" style="margin-top:8px"><summary>Tampilkan data mentah (CSV) untuk disalin manual</summary><div><textarea readonly class="abm" id="vta" rows="8" style="width:100%;font-size:.75rem"></textarea></div></details><p class="mu small" style="margin:8px 0 0">Nilai dalam kurung adalah interval kepercayaan 95% metode Wilson. Kappa Cohen dihitung antara jawaban pakar dan fenotipe aplikasi. Ukuran sampel kecil membuat interval lebar.</p></div>` : '<p class="empty">Belum ada penilaian lengkap.</p>';
-      const cp = $('#vcp'); if (cp) cp.onclick = () => copyTxt(txt, 'Ringkasan tersalin'); const cv = $('#vcv'); if (cv) cv.onclick = () => copyTxt(vcsv(v), 'CSV tersalin');
-      const ta = $('#vta'); if (ta) ta.value = vcsv(v);
-    };
-    render();
-  }
 
   const T0 = performance.now();
   // ---------- Pengantar animatif ----------
@@ -7065,7 +6964,7 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
       <div class="tx"><h1>Kompas menunjuk arah: tiga pilihan utama</h1><p>Setiap pilihan disertai <b>alasan</b> dan sumbernya, sehingga bisa dibahas bersama dokter penanggung jawab.</p></div>`;
     const s4 = `<div class="scene"><svg class="shield a pop" viewBox="0 0 100 116" aria-hidden="true" style="animation-delay:.1s"><path class="o" d="M50 6 L90 22 V56 C90 82 72 100 50 110 C28 100 10 82 10 56 V22 Z" fill="rgba(255,255,255,.1)" stroke="#FFD84D" stroke-width="4" stroke-linejoin="round"/><path class="o" d="M32 58 L45 72 L70 42" fill="none" stroke="#46D39A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" style="animation-delay:.8s"/></svg>
       <div class="badge2 a rise" style="left:0;top:6%;animation-delay:.6s">IDSA 2026</div><div class="badge2 a rise" style="right:0;top:6%;animation-delay:.8s">CLSI M100 2026</div><div class="badge2 a rise" style="left:50%;margin-left:-85px;width:170px;bottom:0;animation-delay:1s">Uji validitas</div></div>
-      <div class="tx"><h1>Alat bantu, bukan pengganti dokter</h1><p>Mengikuti IDSA dan CLSI, dan <b>sedang dalam uji validitas</b>. Keputusan tetap pada dokter penanggung jawab. Isian hanya tersimpan di perangkat ini.</p></div>`;
+      <div class="tx"><h1>Alat bantu, bukan pengganti dokter</h1><p>Mengikuti IDSA dan CLSI, dan <b>sedang dalam uji validitas</b>. Keputusan tetap pada dokter penanggung jawab. Isian tidak disimpan setelah aplikasi ditutup.</p></div>`;
     const sl = [s1, s2, s3, s4].map((h, i) => `<section class="sl" data-i="${i}" aria-hidden="${i ? 'true' : 'false'}">${h}</section>`).join('');
     w.innerHTML = `<div class="sky" aria-hidden="true">${stars}</div>
       <div class="wtop"><div class="wbd"><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#sir-mark"/></svg>SIRIUS Kompas: Navigator Antibiotik</div><button class="skip" id="wskip" type="button">Lewati</button></div>
