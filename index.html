@@ -3042,7 +3042,7 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
       ${item({ v: 'latih' }, '#B5651D', ICON.quiz, 'Kasus latihan terapi', 'Tentukan fenotipe dan terapi, dengan skor dan pembahasan')}
       ${item({ v: 'pustaka' }, '#1565E0', ICON.book, 'Daftar pustaka', 'Rujukan yang mendasari rekomendasi')}
       ${item({ v: 'singkatan' }, '#5856D6', ICON.abc, 'Daftar singkatan', `${Object.keys(C.abbr).length} singkatan`)}
-      ${item({ v: 'set' }, '#7D8491', ICON.gear, 'Pengaturan', 'Tema, ukuran teks, hapus data isian')}
+      ${item({ v: 'set' }, '#7D8491', ICON.gear, 'Pengaturan', 'Tema dan ukuran teks')}
       ${item({ v: 'about' }, '#2AA3B8', ICON.info, 'Tentang aplikasi', 'Tujuan, batasan, dan privasi data')}</div>`;
     bind();
   }
@@ -3113,12 +3113,9 @@ if(document.body)build();else document.addEventListener("DOMContentLoaded",build
       <div class="card"><b>Getaran saat disentuh</b>${sg('haptic', [['1', 'Aktif'], ['0', 'Mati']], st.get('haptic', true) ? '1' : '0')}<span class="mu">Didukung sebagian besar ponsel Android dan iPhone dengan iOS 18 atau lebih baru.</span></div>
       
       <div class="card"><b>Ukuran teks</b>${sg('fs', [[15, 'Kecil'], [17, 'Sedang'], [19, 'Besar'], [21, 'Sangat besar']], st.get('fs', 17))}<span class="mu">Teks pelajaran akan tampil seukuran kalimat ini.</span></div>
-      <div class="card"><b>Data isian</b><span class="mu">Isian pasien dan hasil uji hanya disimpan di perangkat ini, tidak dikirim ke server. Jangan memasukkan identitas pasien.</span><button class="btn" id="rst">Hapus data isian</button></div>
       ${window.__PWA__ && 'serviceWorker' in navigator ? '<div class="card"><b>Pakai tanpa internet</b><span class="mu">Unduh seluruh gambar dan animasi (sekitar 25 MB) agar aplikasi dapat dibuka offline.</span><button class="btn" id="off">Unduh semua isi</button></div>' : ''}</div>`;
     const off = $('#off'); if (off) off.onclick = () => navigator.serviceWorker.ready.then((r) => { r.active.postMessage('cacheAll'); toast('Pengunduhan dimulai di latar belakang'); off.disabled = true; off.textContent = 'Sedang mengunduh…'; }).catch(() => toast('Fitur offline belum siap'));
     $$('[data-k] button').forEach((b) => (b.onclick = () => { const k = b.parentElement.dataset.k; st.set(k, k === 'fs' ? +b.dataset.v : (k === 'haptic' || k === 'buddy') ? b.dataset.v === '1' : b.dataset.v); prefs(); if (k === 'buddy') Buddy.refresh(); setv(); }));
-    let armed = false;
-    $('#rst').onclick = (e) => { if (!armed) { armed = true; e.currentTarget.textContent = 'Ketuk sekali lagi untuk menghapus'; return; } try { sessionStorage.removeItem('mamr.terapi'); } catch (er) { /* unavailable */ } toast('Data isian dihapus'); setv(); };
   }
   function about() {
     chrome({ k: 'Lainnya', t: 'Tentang aplikasi', back: true, tab: 'lain' });
